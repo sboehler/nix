@@ -17,18 +17,39 @@
     ../../modules/user.nix
   ];
 
-  home-manager.users.silvio = {
-    home.packages = [
-      pkgs-unstable.antigravity-cli
-      pkgs-unstable.claude-code
-    ];
+  home-manager.users.silvio =
+    { lib, ... }:
+    {
+      home.packages = [
+        pkgs-unstable.antigravity-cli
+        pkgs-unstable.claude-code
+      ];
 
-    programs = {
-      firefox = {
-        enable = true;
+      # Factory Dolby DAX3 speaker tuning extracted from Lenovo's Realtek driver
+      # (r2far17w.exe, DEV_0257_SUBSYS_17AA50D8_PCI_SUBSYS_50D817AA.xml) via
+      # speaker-tuning-to-easyeffects. Autoloads Dolby-Balanced on the internal
+      # speakers and falls back to the empty Nothing preset on other outputs
+      # (e.g. MOTU M4, headphones, HDMI, Bluetooth).
+      services.easyeffects.enable = true;
+
+      xdg.dataFile."easyeffects" = {
+        source = ./easyeffects;
+        recursive = true;
+      };
+
+      home.activation.easyeffectsFallbackPreset = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        rc="$HOME/.config/easyeffects/db/easyeffectsrc"
+        mkdir -p "$(dirname "$rc")"
+        ${pkgs.kdePackages.kconfig}/bin/kwriteconfig6 --file "$rc" --group Window --key outputAutoloadingUsesFallback --type bool true
+        ${pkgs.kdePackages.kconfig}/bin/kwriteconfig6 --file "$rc" --group Window --key outputAutoloadingFallbackPreset Nothing
+      '';
+
+      programs = {
+        firefox = {
+          enable = true;
+        };
       };
     };
-  };
 
   fonts.fontconfig = {
     enable = true;
