@@ -125,6 +125,11 @@
   systemd.sleep.settings.Sleep = {
     AllowSuspendThenHibernate = "yes";
     SuspendState = "mem";
+    # Without this, systemd relies on the battery's ACPI trip-point alarm to
+    # wake the machine for hibernation -- which never fires from s2idle on this
+    # AMD ThinkPad, so it stayed suspended until the battery was flat. A fixed
+    # delay makes systemd arm an RTC alarm instead, which does wake from s2idle.
+    HibernateDelaySec = "6h";
   };
 
   environment.systemPackages = with pkgs; [
