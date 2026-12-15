@@ -231,7 +231,9 @@
           wakeonlan -i 192.168.1.255 "$(cat /run/secrets/shuttle_mac_address)" || return 1
           print -n "Waiting for shuttle"
           local deadline=$(( SECONDS + 120 ))
-          until ping -c 1 ${if pkgs.stdenv.isDarwin then "-t" else "-W"} 1 192.168.1.2 >/dev/null 2>&1; do
+          until ping -c 1 ${
+            if pkgs.stdenv.hostPlatform.isDarwin then "-t" else "-W"
+          } 1 192.168.1.2 >/dev/null 2>&1; do
             if (( SECONDS >= deadline )); then
               print "\nshuttle did not respond within 2 minutes" >&2
               return 1
