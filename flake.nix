@@ -97,5 +97,12 @@
           ./hosts/shuttle
         ];
       };
+
+      nixosConfigurations.agy = inputs.nixpkgs.lib.nixosSystem {
+        specialArgs = mkSpecialArgs "x86_64-linux";
+        modules = [
+          ./hosts/agy
+        ];
+      };
     };
 }

@@ -307,6 +307,34 @@
     };
   };
 
+  # Dedicated systemd-nspawn container hosting a standing Antigravity CLI (agy)
+  # session, defined as its own host in hosts/agy. Attached directly to br0 so
+  # it gets its own DHCP lease and DNS straight from the LAN router without NAT
+  # through shuttle. State lives under /var/lib/nixos-containers/agy (on
+  # rpool/var, so sanoid/syncoid snapshot and back it up) with no host data
+  # bind mounts.
+  containers.agy = {
+    autoStart = true;
+    privateNetwork = true;
+    privateUsers = "pick";
+    enableTun = true;
+    hostBridge = "br0";
+    # Locally-administered unicast MAC (02:"agy":00:01) so the router keeps a
+    # stable DHCP lease across container restarts.
+    localMacAddress = "02:61:67:79:00:01";
+    path = inputs.self.nixosConfigurations.agy.config.system.build.toplevel;
+  };
+
+  # Wait for br0 to be created by systemd-networkd before systemd-nspawn tries
+  # to attach vb-agy to it at boot.
+  systemd.services."container@agy" = {
+    after = [
+      "systemd-networkd.service"
+      "sys-subsystem-net-devices-br0.device"
+    ];
+    wants = [ "sys-subsystem-net-devices-br0.device" ];
+  };
+
   # The syncoid module exposes service config but not timer config, so
   # Persistent= has to be set on the generated timers directly. Same convention
   # as the restic timers here: catch up once after a boot or a long suspend
