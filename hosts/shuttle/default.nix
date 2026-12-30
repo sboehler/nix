@@ -122,66 +122,6 @@
     };
   };
 
-  # Suspend after an hour of inactivity. Any login (local tty or ssh) keeps the
-  # machine awake indefinitely, even when idle; the remaining checks stop us
-  # from suspending on top of a running backup or an active Samba client. An
-  # RTC alarm is armed before the nightly restic timers so the box wakes up for
-  # them; every other timer is Persistent= and catches up after a wake. Those
-  # catch-up runs happen in the same second as the resume, so the ones that
-  # need the network wait on wait-for-network.service first -- see
-  # modules/network-wait.nix.
-  services.autosuspend = {
-    enable = true;
-
-    settings = {
-      interval = 60; # check once a minute
-      idle_time = 900; # all checks quiet for 15min -> suspend
-      min_sleep_time = 900; # don't suspend if we'd wake again within 15min
-      wakeup_delta = 60; # wake 1min before a scheduled wakeup
-    };
-
-    checks = {
-      # Any login, local or over ssh: both land in utmp.
-      Users = {
-        name = ".*";
-        terminal = ".*";
-        host = ".*";
-      };
-
-      # ssh activity without a login session: scp/rsync/git, port forwards.
-      SshConnections = {
-        class = "ActiveConnection";
-        ports = "22";
-      };
-
-      # Open Samba sessions.
-      Smb = { };
-
-      # Long-running jobs that must not be cut off mid-flight.
-      Jobs = {
-        class = "Processes";
-        processes = "restic,mbsync,rsync,zpool,syncoid";
-      };
-
-      Load.threshold = 1.0;
-    };
-
-    wakeups = {
-      Backups = {
-        class = "SystemdTimer";
-        match = "restic-backups-.*";
-      };
-    };
-  };
-
-  # autosuspend arms the RTC alarm by running its wakeup_cmd through a shell,
-  # and that command is itself `sh -c '...'`. The unit's PATH only carries
-  # samba, coreutils, findutils, grep, sed and systemd -- no shell -- so the
-  # inner `sh` was never found and arming failed with exit 127, leaving
-  # /sys/class/rtc/rtc0/wakealarm unset. The box then slept straight through
-  # the 03:00 backups.
-  systemd.services.autosuspend.path = [ pkgs.bash ];
-
   # The SATA SSD is an external backup disk holding rpool_backup -- out of the
   # boot path and absent from disk-config.nix -- unlocked in stage 2 from a
   # static sops key rather than by the initrd. sops secrets are installed by
