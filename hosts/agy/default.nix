@@ -77,10 +77,12 @@
   };
 
   # Standing Antigravity CLI Remote Control daemon & shared local CLI server.
-  # Running `agy remote-control serve` declaratively (instead of writing a unit
-  # via `agy remote-control start`) keeps ExecStart pinned to the current Nix
-  # store path across rebuilds.
-  systemd.user.services.agy-remote-control = {
+  # Named antigravity-cli-daemon so `agy remote-control status` reports active,
+  # while keeping ExecStart pinned to the current Nix store path across
+  # rebuilds. Runs with --dangerously-skip-permissions because the systemd-nspawn
+  # container itself (privateUsers, isolated rootfs, unprivileged silvio) is the
+  # sandbox boundary and nspawn's /proc masks block agy's inner Linux sandbox.
+  systemd.user.services.antigravity-cli-daemon = {
     description = "Antigravity CLI standing Remote Control daemon";
     wantedBy = [ "default.target" ];
     unitConfig = {
@@ -92,7 +94,7 @@
       PATH = lib.mkForce "/run/wrappers/bin:/run/current-system/sw/bin";
     };
     serviceConfig = {
-      ExecStart = "${pkgs-unstable.antigravity-cli}/bin/agy remote-control serve";
+      ExecStart = "${pkgs-unstable.antigravity-cli}/bin/agy --dangerously-skip-permissions remote-control serve";
       WorkingDirectory = "%h";
       Restart = "always";
       RestartSec = 10;
