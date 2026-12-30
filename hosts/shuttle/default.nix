@@ -9,6 +9,7 @@
 {
   imports = [
     inputs.disko.nixosModules.disko
+    inputs.microvm.nixosModules.host
     ./hardware-configuration.nix
     ../../system/nixos.nix
     ../../modules/mbsync.nix
@@ -112,6 +113,14 @@
       };
       networkConfig.Bridge = "br0";
       linkConfig.RequiredForOnline = "enslaved";
+    };
+
+    # Enslave MicroVM tap interfaces (e.g. vm-agy) to br0 as soon as they appear
+    # so VMs fetch their own DHCP leases straight from the LAN router.
+    networks."25-microvm" = {
+      matchConfig.Name = "vm-*";
+      networkConfig.Bridge = "br0";
+      linkConfig.RequiredForOnline = "no";
     };
 
     networks."30-br0" = {
@@ -307,32 +316,15 @@
     };
   };
 
-  # Dedicated systemd-nspawn container hosting a standing Antigravity CLI (agy)
-  # session, defined as its own host in hosts/agy. Attached directly to br0 so
-  # it gets its own DHCP lease and DNS straight from the LAN router without NAT
-  # through shuttle. State lives under /var/lib/nixos-containers/agy (on
-  # rpool/var, so sanoid/syncoid snapshot and back it up) with no host data
-  # bind mounts.
-  containers.agy = {
-    autoStart = true;
-    privateNetwork = true;
-    privateUsers = "pick";
-    enableTun = true;
-    hostBridge = "br0";
-    # Locally-administered unicast MAC (02:"agy":00:01) so the router keeps a
-    # stable DHCP lease across container restarts.
-    localMacAddress = "02:61:67:79:00:01";
-    path = inputs.self.nixosConfigurations.agy.config.system.build.toplevel;
-  };
-
-  # Wait for br0 to be created by systemd-networkd before systemd-nspawn tries
-  # to attach vb-agy to it at boot.
-  systemd.services."container@agy" = {
-    after = [
-      "systemd-networkd.service"
-      "sys-subsystem-net-devices-br0.device"
-    ];
-    wants = [ "sys-subsystem-net-devices-br0.device" ];
+  # Dedicated KVM MicroVM hosting a standing Antigravity CLI (agy) session,
+  # defined as its own host in hosts/agy. Runs its own kernel (so agy's Linux
+  # Terminal Sandbox and Auto mode work natively), shares shuttle's /nix/store
+  # read-only over virtiofs, and attaches to br0 via tap vm-agy for direct
+  # router DHCP. Persistent volumes live under /var/lib/microvms/agy (on
+  # rpool/var, so sanoid/syncoid snapshot and back them up).
+  microvm.vms.agy = {
+    evaluatedConfig = inputs.self.nixosConfigurations.agy;
+    restartIfChanged = true;
   };
 
   # The syncoid module exposes service config but not timer config, so
