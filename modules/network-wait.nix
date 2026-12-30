@@ -11,7 +11,7 @@ in
 {
   # Every Persistent= timer on this box fires the instant we come back from
   # suspend, and at that moment the main NIC (an RTL8156 on USB) is still
-  # re-enumerating and dhcpcd has not re-applied the lease, so anything that
+  # re-enumerating and DHCP has not re-applied the lease, so anything that
   # needs the network dies on "Name or service not known".
   #
   # The usual After=network-online.target does not help: that target was
@@ -28,7 +28,7 @@ in
     after = [
       "network.target"
       "nss-lookup.target"
-      "dhcpcd.service"
+      "systemd-networkd.service"
     ];
 
     serviceConfig = {

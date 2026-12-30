@@ -37,12 +37,24 @@
       supportedFilesystems = [ "zfs" ];
       network = {
         enable = true;
+        flushBeforeStage2 = true;
         ssh = {
           enable = true;
           port = 2222;
           hostKeys = [ "/etc/ssh/ssh_host_ed25519_key" ];
           authorizedKeys = config.users.users.silvio.openssh.authorizedKeys.keys;
         };
+      };
+      # networking.useDHCP = false disables NixOS's automatic initrd DHCP unit,
+      # so configure DHCP explicitly for stage 1 SSH unlock. flushBeforeStage2
+      # drops the initrd lease on the raw NIC before stage 2 enslaves it to br0.
+      systemd.network.networks."10-lan" = {
+        matchConfig = {
+          Type = "ether";
+          Kind = "!*";
+        };
+        networkConfig.DHCP = "yes";
+        dhcpV4Config.ClientIdentifier = "mac";
       };
       # When the following line is on, root can't log in:
       # systemd.users.root.shell = "${pkgs.systemd}/bin/systemd-tty-ask-password-agent";
@@ -56,7 +68,8 @@
   networking = {
     hostName = "shuttle";
     hostId = "07661c18";
-    useDHCP = true;
+    useDHCP = false;
+    useNetworkd = true;
   };
 
   powerManagement = {
@@ -69,9 +82,44 @@
   # busy LAN that means it resumes from suspend within seconds of going to
   # sleep. Restrict wake sources to magic-packet only, so WOL still works
   # but ambient broadcast/multicast traffic no longer wakes it.
-  systemd.network.links."10-rtl8156" = {
-    matchConfig.MACAddress = "3c:49:37:05:5f:9b";
-    linkConfig.WakeOnLan = "magic";
+  #
+  # Match PermanentMACAddress rather than MACAddress so this only targets the
+  # physical NIC and not the br0 bridge below (which reuses the same MAC).
+  systemd.network = {
+    links."10-rtl8156" = {
+      matchConfig.PermanentMACAddress = "3c:49:37:05:5f:9b";
+      linkConfig.WakeOnLan = "magic";
+    };
+
+    # Bridge the physical LAN NIC onto br0 so containers can attach directly
+    # to the LAN and request their own DHCP leases from the router. Reusing
+    # the RTL8156 MAC on br0 (with ClientIdentifier=mac) keeps shuttle's
+    # existing router DHCP reservation (192.168.1.2). Because systemd-networkd
+    # manages the bridge, it automatically re-attaches the USB NIC to br0
+    # whenever it re-enumerates after suspend/resume.
+    netdevs."10-br0" = {
+      netdevConfig = {
+        Kind = "bridge";
+        Name = "br0";
+        MACAddress = "3c:49:37:05:5f:9b";
+      };
+    };
+
+    networks."20-rtl8156" = {
+      matchConfig = {
+        PermanentMACAddress = "3c:49:37:05:5f:9b";
+        Type = "ether";
+      };
+      networkConfig.Bridge = "br0";
+      linkConfig.RequiredForOnline = "enslaved";
+    };
+
+    networks."30-br0" = {
+      matchConfig.Name = "br0";
+      networkConfig.DHCP = "yes";
+      dhcpV4Config.ClientIdentifier = "mac";
+      linkConfig.RequiredForOnline = "routable";
+    };
   };
 
   # Suspend after an hour of inactivity. Any login (local tty or ssh) keeps the
