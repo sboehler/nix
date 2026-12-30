@@ -1,4 +1,5 @@
 {
+  config,
   lib,
   pkgs-unstable,
   ...
@@ -53,7 +54,10 @@
     };
   };
 
-  programs.tmux.enable = true;
+  programs = {
+    nix-ld.enable = true;
+    tmux.enable = true;
+  };
 
   # Deliberately unprivileged inside the container (not in wheel) so an
   # autonomous agy session cannot escalate to container root; host admin can
@@ -91,6 +95,8 @@
     };
     environment = {
       AGY_CLI_DISABLE_AUTO_UPDATE = "true";
+      NIX_LD = config.environment.variables.NIX_LD;
+      NIX_LD_LIBRARY_PATH = config.environment.variables.NIX_LD_LIBRARY_PATH;
       PATH = lib.mkForce "/run/wrappers/bin:/run/current-system/sw/bin";
     };
     serviceConfig = {
